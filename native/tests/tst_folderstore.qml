@@ -87,14 +87,13 @@ TestCase {
         compare(added.folderUrls, []);
     }
 
-    function test_presenceControllerFiltersWithFallbackAndMockWatcher() {
+    function test_presenceControllerFiltersWithFallbackAndNativeWatcher() {
         failOnWarning(/Binding loop/);
 
+        // The parent is this test file, so the path cannot be a directory.
+        const missingUrl = String(Qt.resolvedUrl("tst_folderstore.qml/Nextcloud"));
         var controller = createTemporaryObject(presenceComponent, this, {
-            watchedUrls: [
-                "file:///tmp",
-                "file:///OneTouch/Nextcloud"
-            ],
+            watchedUrls: ["file:///tmp", missingUrl],
             fallbackExistsFn: function (url) {
                 return url === "file:///tmp";
             }
@@ -102,13 +101,13 @@ TestCase {
         verify(controller);
         compare(controller.existingUrls, ["file:///tmp"]);
         compare(controller.directoryExists("file:///tmp"), true);
-        compare(controller.directoryExists("file:///OneTouch/Nextcloud"), false);
+        compare(controller.directoryExists(missingUrl), false);
 
         // Upgrading pluginApiVersion to activate the native FolderWatcher must
         // not trigger any QML binding loops and must keep missing paths hidden.
         controller.pluginApiVersion = 5;
         compare(controller.existingUrls, ["file:///tmp"]);
         compare(controller.directoryExists("file:///tmp"), true);
-        compare(controller.directoryExists("file:///OneTouch/Nextcloud"), false);
+        compare(controller.directoryExists(missingUrl), false);
     }
 }

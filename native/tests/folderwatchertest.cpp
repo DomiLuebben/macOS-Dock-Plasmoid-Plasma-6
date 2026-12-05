@@ -26,7 +26,8 @@ private Q_SLOTS:
         file.close();
 
         const QString existingUrl = QUrl::fromLocalFile(existingDir).toString();
-        const QString missingUrl = QStringLiteral("file:///OneTouch/Nextcloud");
+        const QString missingUrl = QUrl::fromLocalFile(
+            tempDir.filePath(QStringLiteral("missing/Nextcloud"))).toString();
         const QString fileUrl = QUrl::fromLocalFile(existingFile).toString();
         const QString remoteUrl = QStringLiteral("smb://nas.local/share");
 

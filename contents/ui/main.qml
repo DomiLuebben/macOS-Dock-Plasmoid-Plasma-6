@@ -365,6 +365,14 @@ PlasmoidItem {
     readonly property bool dockWindowVisible: dockAvailable
         && (dockRequestedVisible || dockRevealProgress > 0.001)
     readonly property bool overlayVisible: overlayOpen && dockWindowVisible
+    property bool overlayPresented: false
+    property bool overlayReceivedHover: false
+    // Wayland keeps a pressed pointer on the original surface until release.
+    // Keep that surface until the overlay has received the pointer.
+    readonly property bool baseWindowVisible: dockWindowVisible
+        && (!overlayPresented || !overlayReceivedHover
+            || (openContextMenu !== null
+                && openContextMenu.parent === baseContextMenuAnchor))
     property Item representationItem: null
     property bool baseHovered: false
     property bool overlayHovered: false
@@ -1125,55 +1133,25 @@ PlasmoidItem {
         clearFocusedDelegatesIn(removableVolumeOverlayRepeater);
     }
 
-    function popupContextMenuForDelegate(menu, delegate, overlayDelegate) {
-        if (!menu) {
-            return;
-        }
+    function popupContextMenu(menu, anchor, rect) {
         if (openContextMenu) {
             openContextMenu.close();
         }
         overlayCloseTimer.stop();
         revealDock();
-        overlayOpen = true;
-
-        var useOverlay = overlayWindow.visible;
-        var target = (useOverlay && overlayDelegate)
-            ? overlayDelegate : delegate;
-        var host = useOverlay ? overlayContent : baseContent;
-        var anchor = useOverlay
-            ? overlayContextMenuAnchor : baseContextMenuAnchor;
-
-        if (target && host && anchor) {
-            var rect = typeof target.contextMenuRectIn === "function"
-                ? target.contextMenuRectIn(host)
-                : Qt.rect(target.mapToItem(host, 0, 0).x,
-                    target.mapToItem(host, 0, 0).y,
-                    Math.max(1, target.width),
-                    Math.max(1, target.height));
-            anchor.x = rect.x;
-            anchor.y = rect.y;
-            anchor.width = rect.width;
-            anchor.height = rect.height;
-            menu.parent = anchor;
-        } else {
-            menu.parent = host;
-        }
+        anchor.x = rect.x;
+        anchor.y = rect.y;
+        anchor.width = rect.width;
+        anchor.height = rect.height;
+        menu.parent = anchor;
         menu.popup(0, 0);
     }
 
-    function openDockContextMenu(x, y) {
-        if (openContextMenu) {
-            openContextMenu.close();
-        }
-        overlayCloseTimer.stop();
-        revealDock();
-        overlayOpen = true;
-        overlayContextMenuAnchor.x = x;
-        overlayContextMenuAnchor.y = y;
-        overlayContextMenuAnchor.width = 1;
-        overlayContextMenuAnchor.height = 1;
-        dockMenu.parent = overlayContextMenuAnchor;
-        dockMenu.popup(0, 0);
+    function popupContextMenuForDelegate(menu, delegate) {
+        var host = delegate.inOverlay ? overlayContent : baseContent;
+        var anchor = delegate.inOverlay
+            ? overlayContextMenuAnchor : baseContextMenuAnchor;
+        popupContextMenu(menu, anchor, delegate.contextMenuRectIn(host));
     }
 
     function openTaskContextMenu(delegate) {
@@ -1195,9 +1173,7 @@ PlasmoidItem {
         contextTaskCanMinimize = delegate.canMinimize;
         contextTaskCanMaximize = delegate.canMaximize;
         contextTaskCanClose = delegate.canClose;
-        popupContextMenuForDelegate(taskContextMenu, delegate,
-            delegate.inOverlay ? delegate
-                : overlayRepeater.itemAt(delegate.index));
+        popupContextMenuForDelegate(taskContextMenu, delegate);
     }
 
     function openAppGroupContextMenu(delegate) {
@@ -1206,9 +1182,7 @@ PlasmoidItem {
         }
         contextAppGroupId = String(delegate.appGroup.id || "");
         contextAppGroupRow = delegate.index;
-        popupContextMenuForDelegate(appGroupContextMenu, delegate,
-            delegate.inOverlay ? delegate
-                : overlayRepeater.itemAt(delegate.index));
+        popupContextMenuForDelegate(appGroupContextMenu, delegate);
     }
 
     function openUtilityContextMenu(delegate) {
@@ -1222,12 +1196,7 @@ PlasmoidItem {
         contextUtilityHasRecentShare = delegate.hasRecentShare;
         contextUtilityRecentShareDevice = delegate.recentShareDevice;
         contextUtilityRecentShareUrl = delegate.recentShareUrl;
-        var overlayTarget = delegate.inOverlay ? delegate
-            : (delegate.isFolder
-                ? folderOverlayRepeater.itemAt(delegate.folderIndex)
-                : trashOverlayItem);
-        popupContextMenuForDelegate(utilityContextMenu, delegate,
-            overlayTarget);
+        popupContextMenuForDelegate(utilityContextMenu, delegate);
     }
 
     function openVolumeContextMenu(delegate) {
@@ -1240,16 +1209,11 @@ PlasmoidItem {
         contextVolumeOperation = delegate.volumeOperation;
         contextVolumeKind = delegate.volumeKind;
         contextVolumeCanRemove = delegate.volumeCanRemove;
-        var volumeIndex = delegate.dockIndex
-            - root.removableVolumeDockStartIndex;
-        popupContextMenuForDelegate(volumeContextMenu, delegate,
-            delegate.inOverlay ? delegate
-                : removableVolumeOverlayRepeater.itemAt(volumeIndex));
+        popupContextMenuForDelegate(volumeContextMenu, delegate);
     }
 
     function openPowerContextMenu(delegate) {
-        popupContextMenuForDelegate(powerContextMenu, delegate,
-            powerOverlayItem);
+        popupContextMenuForDelegate(powerContextMenu, delegate);
     }
 
     function closeOpenContextMenu() {
@@ -3085,7 +3049,7 @@ PlasmoidItem {
 
         Component.onCompleted: root.configureContextMenu(trackedMenu)
 
-        onOpened: {
+        onAboutToShow: {
             if (!countedAsOpen) {
                 countedAsOpen = true;
                 root.menuOpened(trackedMenu);
@@ -3165,10 +3129,11 @@ PlasmoidItem {
                 ? root.groupPreviewItems(appGroup) : [];
         }
 
-        suppressTooltip: appGroupLeader
-            && ((appGroupPopup.visible && !appGroupPopup.closing)
-                || root.appGroupPopupOpenPending)
-            && root.activeAppGroupId === appGroup.id
+        suppressTooltip: root.openMenuCount > 0
+            || (appGroupLeader
+                && ((appGroupPopup.visible && !appGroupPopup.closing)
+                    || root.appGroupPopupOpenPending)
+                && root.activeAppGroupId === appGroup.id)
         appName: appGroupLeader ? appGroup.name : originalAppName
         appIcon: originalAppIcon
         baseSize: root.baseIconSize
@@ -3728,6 +3693,7 @@ PlasmoidItem {
         launchBounceHeight: root.launchBounceHeight
         dragEnabled: false
         anyPreviewOpen: root.openPreviewCount > 0
+        suppressTooltip: root.openMenuCount > 0
 
         onPreviewVisibilityChanged: (visible) => {
             if (visible && !previewCountedAsOpen) {
@@ -3799,10 +3765,11 @@ PlasmoidItem {
             }
         }
 
-        suppressTooltip: isFolder
-            && (folderPopup.visible || root.folderPopupOpenPending)
-            && root.comparableFolderUrl(root.activeFolderUrl)
-                === root.comparableFolderUrl(folderUrl)
+        suppressTooltip: root.openMenuCount > 0
+            || (isFolder
+                && (folderPopup.visible || root.folderPopupOpenPending)
+                && root.comparableFolderUrl(root.activeFolderUrl)
+                    === root.comparableFolderUrl(folderUrl))
         appName: isFolder
             ? root.folderName(folderUrl)
             : (isTrash ? i18n("Trash") : "")
@@ -4178,11 +4145,10 @@ PlasmoidItem {
     }
 
     function recoverLayerWindows() {
-        if (root.dockWindowVisible && !root.overlayVisible
-                && !baseWindow.visible) {
+        if (root.baseWindowVisible && !baseWindow.visible) {
             baseWindow.visible = true;
             baseWindow.visible = Qt.binding(function () {
-                return root.dockWindowVisible && !root.overlayVisible;
+                return root.baseWindowVisible;
             });
         }
         if (root.overlayVisible && !overlayWindow.visible) {
@@ -4191,8 +4157,7 @@ PlasmoidItem {
                 return root.overlayVisible;
             });
         }
-        if ((root.dockWindowVisible && !root.overlayVisible
-                    && !baseWindow.visible)
+        if ((root.baseWindowVisible && !baseWindow.visible)
                 || (root.overlayVisible && !overlayWindow.visible)) {
             // Still refused (no output yet): try again later.
             layerWindowRecoveryTimer.restart();
@@ -4216,7 +4181,7 @@ PlasmoidItem {
         height: root.baseWindowHeight
         flags: Qt.WindowDoesNotAcceptFocus | Qt.FramelessWindowHint
         color: "transparent"
-        visible: root.dockWindowVisible && !root.overlayVisible
+        visible: root.baseWindowVisible
 
         LayerShell.Window.scope: "macosdock-base"
         LayerShell.Window.anchors: {
@@ -4257,6 +4222,7 @@ PlasmoidItem {
         Item {
             id: baseContent
             anchors.fill: parent
+            opacity: root.overlayPresented ? 0 : 1
             transform: Translate {
                 x: root.dockSlideX(baseWindow.width)
                 y: root.dockSlideY(baseWindow.height)
@@ -4326,6 +4292,14 @@ PlasmoidItem {
                         root.scheduleDockHide();
                     }
                 }
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: (eventPoint) => root.popupContextMenu(dockMenu,
+                    baseContextMenuAnchor,
+                    Qt.rect(eventPoint.position.x, eventPoint.position.y, 1, 1))
             }
 
             Repeater {
@@ -4640,8 +4614,17 @@ PlasmoidItem {
         LayerShell.Window.activateOnShow: false
         LayerShell.Window.wantsToBeOnActiveScreen: true
 
+        // Avoid drawing both sets of icons during the pointer handover.
+        onFrameSwapped: {
+            if (visible && !root.overlayPresented) {
+                root.overlayPresented = true;
+            }
+        }
+
         onVisibleChanged: {
             if (!visible) {
+                root.overlayPresented = false;
+                root.overlayReceivedHover = false;
                 root.overlayHovered = false;
                 root.scheduleLayerWindowRecovery();
             }
@@ -4901,6 +4884,7 @@ PlasmoidItem {
                 onHoveredChanged: {
                     root.overlayHovered = hovered;
                     if (hovered) {
+                        root.overlayReceivedHover = true;
                         root.revealDock();
                         root.overlayOpen = true;
                         root.lastPointerMain = root.isVertical
@@ -4916,8 +4900,9 @@ PlasmoidItem {
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: (eventPoint) => root.openDockContextMenu(
-                    eventPoint.position.x, eventPoint.position.y)
+                onTapped: (eventPoint) => root.popupContextMenu(dockMenu,
+                    overlayContextMenuAnchor,
+                    Qt.rect(eventPoint.position.x, eventPoint.position.y, 1, 1))
             }
 
             // Permanent non-Repeater anchor for transient QQC2.Menu windows.
