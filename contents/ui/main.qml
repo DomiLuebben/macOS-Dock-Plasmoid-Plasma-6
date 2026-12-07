@@ -60,6 +60,9 @@ PlasmoidItem {
     readonly property bool useThemeBackground:
         Plasmoid.configuration.useThemeBackground === undefined
             ? true : Boolean(Plasmoid.configuration.useThemeBackground)
+    readonly property bool winterIceBackground:
+        Plasmoid.configuration.winterIceBackground === undefined
+            ? true : Boolean(Plasmoid.configuration.winterIceBackground)
     readonly property color customBackgroundColor:
         Plasmoid.configuration.customBackgroundColor || "#20242b"
     readonly property real cornerRadius: boundedNumber(
@@ -4247,6 +4250,7 @@ PlasmoidItem {
                 borderOpacity: root.borderOpacity
                 shadowOpacity: root.shadowOpacity
                 showHighlight: root.showHighlight
+                iceEffectEnabled: root.winterIceBackground
             }
 
             FolderDropTarget {
@@ -4815,6 +4819,7 @@ PlasmoidItem {
                 borderOpacity: root.borderOpacity
                 shadowOpacity: root.shadowOpacity
                 showHighlight: root.showHighlight
+                iceEffectEnabled: root.winterIceBackground
                 x: root.isVertical
                     ? overlayContent.surfaceCrossStart(width)
                     : (overlayContent.width - width) / 2

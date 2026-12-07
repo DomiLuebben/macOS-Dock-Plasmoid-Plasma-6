@@ -31,6 +31,9 @@
     <entry name="useThemeBackground" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="winterIceBackground" type="Bool">
+      <default>true</default>
+    </entry>
     <entry name="customBackgroundColor" type="Color">
       <default>#20242b</default>
     </entry>

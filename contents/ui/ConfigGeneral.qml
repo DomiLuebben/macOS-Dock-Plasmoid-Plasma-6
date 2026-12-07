@@ -22,6 +22,7 @@ KCM.SimpleKCM {
     property alias cfg_screenEdgeMargin: screenEdgeMarginSlider.value
     property alias cfg_backgroundOpacity: backgroundOpacitySlider.value
     property alias cfg_useThemeBackground: useThemeBackgroundCheckBox.checked
+    property alias cfg_winterIceBackground: winterIceBackgroundCheckBox.checked
     property alias cfg_customBackgroundColor: backgroundColorButton.color
     property alias cfg_cornerRadius: cornerRadiusSlider.value
     property alias cfg_borderOpacity: borderOpacitySlider.value
@@ -91,6 +92,7 @@ KCM.SimpleKCM {
     property int cfg_screenEdgeMarginDefault: 8
     property real cfg_backgroundOpacityDefault: 0.55
     property bool cfg_useThemeBackgroundDefault: true
+    property bool cfg_winterIceBackgroundDefault: true
     property color cfg_customBackgroundColorDefault: "#20242b"
     property int cfg_cornerRadiusDefault: 12
     property real cfg_borderOpacityDefault: 0.22
@@ -299,6 +301,13 @@ KCM.SimpleKCM {
 
             Kirigami.FormData.label: i18n("Background:")
             text: i18n("Use color from the Plasma theme")
+        }
+
+        QQC2.CheckBox {
+            id: winterIceBackgroundCheckBox
+
+            Kirigami.FormData.label: i18n("Winter Ice:")
+            text: i18n("Frosted ice & snow effect")
         }
 
         KQuickControls.ColorButton {
